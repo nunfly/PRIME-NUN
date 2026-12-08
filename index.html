@@ -188,11 +188,24 @@ $("activateButton").addEventListener("click", async () => {
     return;
   }
 
-  showMessage(
-    "customerMessage",
-    "Activation service is not configured yet. Please try again later."
-  );
-});
+  const { data, error } = await client.rpc(
+  "activate_access_key",
+  { p_key: key }
+);
+
+if (error) {
+  showMessage("customerMessage", error.message);
+  return;
+}
+
+const result = data[0];
+
+showMessage(
+  "customerMessage",
+  result.result === "activated" || result.result === "active"
+    ? "Access " + result.result + "! Expires: " + result.valid_until
+    : "Key status: " + result.result
+);
 
 refreshLogin();
 </script>
