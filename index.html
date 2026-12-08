@@ -36,8 +36,8 @@ footer{text-align:center;color:#777;padding:25px;font-size:12px}
 <main>
 <section class="card" id="loginPanel">
 <h2>OWNER LOGIN</h2>
-<input id="email" type="email" placeholder="sengthanun2@gmail.com">
-<input id="password" type="password" placeholder="xnxx3545">
+<input id="email" type="email" placeholder="admin email">
+<input id="password" type="password" placeholder="pass">
 <button id="loginButton">LOGIN</button>
 <p id="message"></p>
 </section>
@@ -214,3 +214,11 @@ refreshLogin();
 </script>
 </body>
 </html>
+select
+  u.id,
+  u.email,
+  a.user_id as admin_user_id
+from auth.users u
+left join public.admin_users a
+  on a.user_id = u.id
+where u.email = 'sengthanun2@gmail.com';
