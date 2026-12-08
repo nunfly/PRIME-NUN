@@ -1,0 +1,200 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRIME-NUN</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090909;color:white;font-family:Arial,sans-serif}
+header{text-align:center;padding:25px;background:#160509;border-bottom:2px solid #e00028}
+h1{color:#ff1744;letter-spacing:4px;margin:0}
+header p{color:#aaa}
+main{max-width:460px;margin:25px auto;padding:15px}
+.card{background:#171717;border:1px solid #49202b;border-radius:14px;padding:22px;margin-bottom:18px}
+h2{color:#ff244c;font-size:20px}
+input,select,button{width:100%;padding:14px;margin:8px 0;border-radius:8px;font-size:15px}
+input,select{background:#080808;color:white;border:1px solid #63303a}
+button{background:#df092a;color:white;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#333}
+button:disabled{opacity:.5}
+.hidden{display:none}
+#message,#customerMessage{white-space:pre-wrap;color:#ff9aaa;font-size:14px}
+.key{word-break:break-all;color:#65ff9b;font-weight:bold}
+small{color:#aaa}
+footer{text-align:center;color:#777;padding:25px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>PRIME-NUN</h1>
+<p>ACCESS KEY MANAGEMENT</p>
+</header>
+
+<main>
+<section class="card" id="loginPanel">
+<h2>OWNER LOGIN</h2>
+<input id="email" type="email" placeholder="Owner email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginButton">LOGIN</button>
+<p id="message"></p>
+</section>
+
+<section class="card hidden" id="adminPanel">
+<h2>OWNER DASHBOARD</h2>
+<p>Generate a new access key.</p>
+<select id="duration">
+<option value="1H">1 Hour</option>
+<option value="1D">1 Day</option>
+<option value="7D">7 Days</option>
+<option value="31D">31 Days</option>
+<option value="356D">356 Days</option>
+</select>
+<button id="generateButton">GENERATE ACCESS KEY</button>
+<div id="generated"></div>
+<button class="secondary" id="logoutButton">LOG OUT</button>
+</section>
+
+<section class="card">
+<h2>CUSTOMER ACCESS</h2>
+<p>Enter your access key to activate access.</p>
+<input id="accessKey" placeholder="Enter your access key">
+<button id="activateButton">ACTIVATE KEY</button>
+<p id="customerMessage"></p>
+</section>
+</main>
+
+<footer>PRIME-NUN · OFFICIAL ACCESS PORTAL</footer>
+
+<script>
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+const configured =
+  SUPABASE_URL.startsWith("https://") &&
+  !SUPABASE_URL.includes("YOUR_") &&
+  !SUPABASE_ANON_KEY.includes("YOUR_");
+
+let client = null;
+
+if (configured) {
+  client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+}
+
+const $ = id => document.getElementById(id);
+
+function showMessage(id, message) {
+  $(id).textContent = message;
+}
+
+async function refreshLogin() {
+  if (!client) return;
+
+  const { data } = await client.auth.getSession();
+
+  if (data.session) {
+    $("loginPanel").classList.add("hidden");
+    $("adminPanel").classList.remove("hidden");
+  } else {
+    $("loginPanel").classList.remove("hidden");
+    $("adminPanel").classList.add("hidden");
+  }
+}
+
+$("loginButton").addEventListener("click", async () => {
+  if (!client) {
+    showMessage("message", "Please configure your Supabase URL and anon key first.");
+    return;
+  }
+
+  const { error } = await client.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+
+  if (error) {
+    showMessage("message", error.message);
+    return;
+  }
+
+  showMessage("message", "Login successful.");
+  await refreshLogin();
+});
+
+$("logoutButton").addEventListener("click", async () => {
+  await client.auth.signOut();
+  $("generated").textContent = "";
+  await refreshLogin();
+});
+
+$("generateButton").addEventListener("click", async () => {
+  if (!client) return;
+
+  $("generateButton").disabled = true;
+  $("generated").textContent = "Generating...";
+
+  try {
+    const { data, error } = await client.rpc(
+      "admin_generate_access_key",
+      { p_duration: $("duration").value }
+    );
+
+    if (error) throw error;
+
+    const result = Array.isArray(data) ? data[0] : data;
+
+    if (!result || !result.access_key) {
+      throw new Error("No key was returned.");
+    }
+
+    $("generated").innerHTML = "";
+    const heading = document.createElement("p");
+    heading.textContent = "Your new access key:";
+    const key = document.createElement("p");
+    key.className = "key";
+    key.textContent = result.access_key;
+    const duration = document.createElement("p");
+    duration.textContent = "Duration: " + result.key_duration;
+    const copy = document.createElement("button");
+    copy.textContent = "COPY KEY";
+    copy.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(result.access_key);
+      copy.textContent = "COPIED";
+    });
+
+    $("generated").append(heading, key, duration, copy);
+  } catch (error) {
+    $("generated").textContent = error.message;
+  } finally {
+    $("generateButton").disabled = false;
+  }
+});
+
+$("activateButton").addEventListener("click", async () => {
+  if (!client) {
+    showMessage("customerMessage", "Website setup is not complete yet.");
+    return;
+  }
+
+  const key = $("accessKey").value.trim();
+
+  if (!key) {
+    showMessage("customerMessage", "Please enter your access key.");
+    return;
+  }
+
+  showMessage(
+    "customerMessage",
+    "Activation service is not configured yet. Please try again later."
+  );
+});
+
+refreshLogin();
+</script>
+</body>
+</html>
